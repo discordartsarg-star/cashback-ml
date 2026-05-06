@@ -1,0 +1,35 @@
+{
+  "feature_names": [
+    "gmv_prev_3m",
+    "num_trnx_prev_3m",
+    "cashback_prev_3m",
+    "gmv_with_cb_prev_3m",
+    "has_prev_history",
+    "avg_trnx_size",
+    "mb_session_cnt_90",
+    "mb_duration_sec_90",
+    "mb_last_session_days",
+    "is_mobile_active",
+    "gender_enc",
+    "age_enc",
+    "income_enc",
+    "marital_enc",
+    "children_cnt",
+    "offer_score",
+    "category_enc",
+    "category_rate",
+    "category_budget_remaining",
+    "log_budget_remaining",
+    "month_sin",
+    "month_cos",
+    "gmv_per_month",
+    "cashback_rate_eff"
+  ],
+  "metrics": {
+    "model": "lightgbm_clf",
+    "oof_auc": 0.7587,
+    "oof_logloss": 0.5176,
+    "cost_model": "lightgbm_reg",
+    "cost_oof_mape": 6.7988
+  }
+}

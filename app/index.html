@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Cashback ML</title>
+    <style>
+      :root {
+        --bg: #f5f1e8;
+        --panel: #fffaf2;
+        --text: #1f2a37;
+        --accent: #b45309;
+        --accent2: #0369a1;
+        --border: #e5d4b8;
+        --green: #15803d;
+        --red: #b91c1c;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        background: linear-gradient(135deg, var(--bg), #f0ebe0);
+        color: var(--text);
+        min-height: 100vh;
+      }
+      header {
+        background: var(--panel);
+        border-bottom: 1px solid var(--border);
+        padding: 16px 24px;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      header h1 { margin: 0; font-size: 1.4rem; color: var(--accent); }
+      header .badge {
+        background: var(--accent);
+        color: white;
+        font-size: 0.7rem;
+        padding: 2px 8px;
+        border-radius: 99px;
+        font-weight: 600;
+      }
+      main { max-width: 1100px; margin: 0 auto; padding: 32px 20px 64px; }
+
+      .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+      @media (max-width: 700px) { .grid { grid-template-columns: 1fr; } }
+
+      .card {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        padding: 20px 24px;
+        box-shadow: 0 4px 24px rgba(31,42,55,0.06);
+      }
+      .card h2 { margin: 0 0 12px; font-size: 1rem; color: var(--accent); display: flex; gap: 8px; align-items: center; }
+      .card h2 .icon { font-size: 1.2rem; }
+
+      .endpoint-list { list-style: none; padding: 0; margin: 0; }
+      .endpoint-list li {
+        display: flex;
+        gap: 10px;
+        align-items: flex-start;
+        padding: 8px 0;
+        border-bottom: 1px solid #f0e8d8;
+      }
+      .endpoint-list li:last-child { border-bottom: none; }
+      .method {
+        font-family: monospace;
+        font-size: 0.7rem;
+        font-weight: 700;
+        padding: 2px 6px;
+        border-radius: 4px;
+        min-width: 42px;
+        text-align: center;
+      }
+      .get { background: #dcfce7; color: var(--green); }
+      .post { background: #dbeafe; color: var(--accent2); }
+      .endpoint-list a { color: var(--accent2); text-decoration: none; font-family: monospace; font-size: 0.85rem; }
+      .endpoint-list a:hover { text-decoration: underline; }
+      .endpoint-desc { color: #6b7280; font-size: 0.8rem; margin-top: 2px; }
+
+      .status-dot {
+        width: 10px; height: 10px; border-radius: 50%;
+        display: inline-block; margin-right: 6px;
+        background: #d1d5db;
+      }
+      .status-dot.ok { background: #22c55e; animation: pulse 2s infinite; }
+      @keyframes pulse {
+        0%, 100% { opacity: 1; }
+        50% { opacity: 0.5; }
+      }
+
+      #health-status { font-size: 0.9rem; color: #6b7280; }
+      #health-status .ok { color: var(--green); font-weight: 600; }
+
+      .pipeline-step {
+        display: flex;
+        gap: 10px;
+        align-items: flex-start;
+        padding: 6px 0;
+      }
+      .step-num {
+        min-width: 24px; height: 24px;
+        background: var(--accent);
+        color: white;
+        font-size: 0.7rem;
+        font-weight: 700;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .step-text { font-size: 0.85rem; line-height: 1.4; }
+      .step-text b { color: var(--accent); }
+
+      .try-section { margin-top: 24px; }
+      textarea {
+        width: 100%; font-family: monospace; font-size: 0.78rem;
+        border: 1px solid var(--border); border-radius: 8px;
+        padding: 10px; background: #fcf8f2; color: var(--text);
+        resize: vertical; min-height: 180px;
+      }
+      button {
+        margin-top: 8px;
+        background: var(--accent);
+        color: white;
+        border: none;
+        padding: 8px 20px;
+        border-radius: 8px;
+        cursor: pointer;
+        font-size: 0.9rem;
+        font-weight: 600;
+      }
+      button:hover { background: #92400e; }
+      #response {
+        margin-top: 10px;
+        background: #1e293b;
+        color: #94d2bd;
+        padding: 12px;
+        border-radius: 8px;
+        font-family: monospace;
+        font-size: 0.75rem;
+        white-space: pre-wrap;
+        max-height: 300px;
+        overflow-y: auto;
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>💳 Cashback ML</h1>
+      <span class="badge">v1.0.0</span>
+      <span style="margin-left: auto; font-size: 0.85rem;">
+        <span class="status-dot" id="dot"></span>
+        <span id="health-status">Проверка...</span>
+      </span>
+    </header>
+
+    <main>
+      <div class="grid">
+
+        <!-- API endpoints -->
+        <div class="card">
+          <h2><span class="icon">🔌</span> API эндпоинты</h2>
+          <ul class="endpoint-list">
+            <li>
+              <span class="method get">GET</span>
+              <div>
+                <a href="/health">/health</a>
+                <div class="endpoint-desc">Проверка доступности сервиса</div>
+              </div>
+            </li>
+            <li>
+              <span class="method post">POST</span>
+              <div>
+                <a href="/docs#/ML/get_offer_api_v1_offer_post">/api/v1/offer</a>
+                <div class="endpoint-desc">Персональный оффер для клиента</div>
+              </div>
+            </li>
+            <li>
+              <span class="method post">POST</span>
+              <div>
+                <a href="/docs#/ML/get_offer_batch_api_v1_offer_batch_post">/api/v1/offer/batch</a>
+                <div class="endpoint-desc">Пакетный расчёт офферов</div>
+              </div>
+            </li>
+            <li>
+              <span class="method post">POST</span>
+              <div>
+                <a href="/docs#/ML/check_budget_api_v1_budget_check_post">/api/v1/budget/check</a>
+                <div class="endpoint-desc">Серверная проверка бюджета</div>
+              </div>
+            </li>
+            <li>
+              <span class="method post">POST</span>
+              <div>
+                <a href="/docs#/ML/explain_offer_api_v1_explain_post">/api/v1/explain</a>
+                <div class="endpoint-desc">SHAP-объяснение для клиента</div>
+              </div>
+            </li>
+            <li>
+              <span class="method get">GET</span>
+              <div>
+                <a href="/api/v1/metrics">/api/v1/metrics</a>
+                <div class="endpoint-desc">Онлайн-метрики сервиса</div>
+              </div>
+            </li>
+            <li>
+              <span class="method get">GET</span>
+              <div>
+                <a href="/docs">/docs</a>
+                <div class="endpoint-desc">Swagger UI</div>
+              </div>
+            </li>
+          </ul>
+        </div>
+
+        <!-- ML Pipeline -->
+        <div class="card">
+          <h2><span class="icon">🧠</span> ML-пайплайн</h2>
+          <div class="pipeline-step">
+            <div class="step-num">1</div>
+            <div class="step-text"><b>Feature Extraction</b> — 32 признака: история трат, демография, мобильная активность, сезонность</div>
+          </div>
+          <div class="pipeline-step">
+            <div class="step-num">2</div>
+            <div class="step-text"><b>Selection Scoring</b> — LightGBM classifier предсказывает P(клиент выберет категорию)</div>
+          </div>
+          <div class="pipeline-step">
+            <div class="step-num">3</div>
+            <div class="step-text"><b>Cost Forecast</b> — LightGBM regressor оценивает ожидаемый кэшбэк в рублях</div>
+          </div>
+          <div class="pipeline-step">
+            <div class="step-num">4</div>
+            <div class="step-text"><b>Budget Allocation</b> — жадный аллокатор по value/cost ratio с соблюдением лимитов</div>
+          </div>
+          <div class="pipeline-step">
+            <div class="step-num">5</div>
+            <div class="step-text"><b>Fallback Policy</b> — явный резервный сценарий при исчерпании бюджета</div>
+          </div>
+          <div class="pipeline-step">
+            <div class="step-num">6</div>
+            <div class="step-text"><b>SHAP Explainability</b> — объяснение каждого решения для клиента и бизнеса</div>
+          </div>
+        </div>
+
+        <div class="card" style="grid-column: 1 / -1;">
+          <h2><span class="icon">⚡</span> Попробовать прямо здесь</h2>
+          <div class="try-section">
+            <textarea id="req-body">{
+  "client_id": "12345",
+  "client_features": {
+    "gmv_prev_3m": 15000,
+    "num_trnx_prev_3m": 12,
+    "soc_dem___age_bucket": "26-35",
+    "soc_dem___income_bucket": "100-150k",
+    "lifestyle___super_cnt_365": 24,
+    "mb_session___cnt_90": 114,
+    "mb_session___min_days_ago": 1
+  },
+  "available_categories": [
+    {"category_id": "cat_001", "category_name": "Супермаркеты", "rate_min": 3, "rate_max": 10, "budget_remaining": 50000},
+    {"category_id": "cat_002", "category_name": "Рестораны", "rate_min": 5, "rate_max": 15, "budget_remaining": 30000},
+    {"category_id": "cat_003", "category_name": "Аптеки", "rate_min": 3, "rate_max": 10, "budget_remaining": 20000}
+  ],
+  "budget_per_client": 500,
+  "top_k": 3
+}</textarea>
+            <button onclick="sendOffer()">Отправить → /api/v1/offer</button>
+            <pre id="response"></pre>
+          </div>
+        </div>
+
+      </div>
+    </main>
+
+    <script>
+      // Health check
+      async function checkHealth() {
+        try {
+          const r = await fetch('/health');
+          const data = await r.json();
+          const dot = document.getElementById('dot');
+          const status = document.getElementById('health-status');
+          if (data.status === 'ok') {
+            dot.classList.add('ok');
+            status.innerHTML = '<span class="ok">● Сервис работает</span>';
+          }
+        } catch {
+          document.getElementById('health-status').textContent = '✗ Недоступен';
+        }
+      }
+      checkHealth();
+
+      async function sendOffer() {
+        const body = document.getElementById('req-body').value;
+        const resp = document.getElementById('response');
+        resp.style.display = 'block';
+        resp.textContent = 'Загрузка...';
+        try {
+          const r = await fetch('/api/v1/offer', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: body,
+          });
+          const data = await r.json();
+          resp.textContent = JSON.stringify(data, null, 2);
+        } catch (e) {
+          resp.textContent = 'Ошибка: ' + e.message;
+        }
+      }
+    </script>
+  </body>
+</html>

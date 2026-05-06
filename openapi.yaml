@@ -1,0 +1,313 @@
+openapi: "3.0.0"
+
+info:
+  title: Cashback ML Service
+  version: 2.0.0
+  description: |
+    ML-сервис персонализации кэшбэка для банковских клиентов.
+
+    Бэкенд передаёт `client_id`, `category_id` и `budget` — сервис сам достаёт
+    историю клиента из датасета, прогоняет через ML-модель и возвращает
+    персональный процент кэшбэка от 1% до 8%.
+
+    **Модель**: LightGBM, AUC 0.758, обучена на 2.4 млн строк.
+
+    **Поддерживаемые категории** (21 штука):
+    Образование, Рестораны, Аптеки, Развлечения, Ж/д билеты,
+    Книги и канцтовары, Ремонт и мебель, Красота, Такси, Одежда и обувь,
+    Цветы, Искусство, Спорттовары, Музыка, Каршеринг, Супермаркеты,
+    Подарки и творчество, Автоуслуги, Животные, Фастфуд, Заправки.
+
+servers:
+  - url: /
+    description: Текущий хост
+
+tags:
+  - name: ML
+    description: Основные ML-эндпоинты
+  - name: System
+    description: Служебные эндпоинты
+
+paths:
+  /api/v1/cashback/percent:
+    post:
+      tags:
+        - ML
+      summary: Рассчитать процент кэшбэка
+      description: |
+        Основной эндпоинт. Принимает client_id, category_id и budget.
+        Сервис сам достаёт историю клиента из датасета и возвращает
+        персональный процент от 1% до 8%.
+
+        **Логика расчёта:**
+        1. Проверяем что клиент и категория существуют в датасете
+        2. Достаём историю кэшбэка клиента за 3 месяца
+        3. ML-модель предсказывает вероятность трат в категории
+        4. Вероятность → процент с учётом бюджета
+        5. Результат зажат в [1%, 8%]
+
+        **Коды ошибок:**
+        - `404` — клиент или категория не найдены
+        - `503` — модель ещё загружается
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CashbackPercentRequest"
+            examples:
+              existing_client:
+                summary: Существующий клиент
+                value:
+                  client_id: "92174"
+                  category_id: "Супермаркеты"
+                  budget: 5000
+              taxi_category:
+                summary: Категория Такси
+                value:
+                  client_id: "92174"
+                  category_id: "Такси"
+                  budget: 3000
+      responses:
+        "200":
+          description: Успешный расчёт процента
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CashbackPercentResponse"
+              examples:
+                success:
+                  value:
+                    client_id: 6
+                    category_id: "Аптеки"
+                    percent: 4.9
+                    fallback: false
+                    reason: null
+                    explanation:
+                      gmv_prev_3m: 3320.1
+                      num_trnx_prev_3m: 4.0
+                      cashback_prev_3m: 164.0
+                      offer_score: 5.0
+                      budget_factor: 1.0
+                      model_probability: 0.5599
+                      formula: "percent = (MIN% + (MAX% - MIN%) × P_model) × budget_factor  =  (1% + 7% × 0.56) × 1.00 = 4.9%"
+                      summary: "траты 3,320 руб за 3 мес, 4 транзакций, скоринг 5.00 = 4.9%"
+                fallback:
+                  summary: Ответ при ошибке модели
+                  value:
+                    client_id: "92174"
+                    category_id: "Супермаркеты"
+                    percent: 1.0
+                    fallback: true
+                    reason: "Ошибка модели, применён минимальный процент"
+        "404":
+          description: Клиент или категория не найдены
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              examples:
+                client_not_found:
+                  value:
+                    detail: "Клиент '999999' не найден"
+                category_not_found:
+                  value:
+                    detail: "Категория 'Блабла' не найдена"
+        "503":
+          description: Модель ещё загружается
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/v1/recommendations:
+    post:
+      tags:
+        - ML
+      summary: Топ категорий для пользователя
+      description: |
+        Подбирает топ-N лучших категорий для пользователя.
+
+        **Скор категории** = 50% вероятность трат (ML) + 30% GMV за 3 мес + 20% кол-во транзакций
+
+        **Идемпотентность:** одинаковый запрос всегда даёт одинаковый результат.
+
+        **Коды ошибок:**
+        - `404` — пользователь не найден
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RecommendationsRequest"
+            examples:
+              top3:
+                summary: Топ-3 категории
+                value:
+                  user_id: "92174"
+                  top_n: 3
+              top10:
+                summary: Топ-10 категорий
+                value:
+                  user_id: "92174"
+                  top_n: 10
+      responses:
+        "200":
+          description: Топ категорий для пользователя
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecommendationsResponse"
+              example:
+                user_id: "92174"
+                categories:
+                  - "Супермаркеты"
+                  - "Аптеки"
+                  - "Такси"
+                scores:
+                  - 0.82
+                  - 0.71
+                  - 0.65
+        "404":
+          description: Пользователь не найден
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                detail: "Пользователь '999999' не найден"
+        "503":
+          description: Модель ещё загружается
+
+  /health:
+    get:
+      tags:
+        - System
+      summary: Статус сервиса
+      description: Health-check для Docker/k8s.
+      responses:
+        "200":
+          description: Сервис работает
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+              example:
+                status: "ok"
+                model_loaded: true
+                fallback_mode: false
+                version: "2.0.0"
+                uptime_seconds: 3600.0
+        "503":
+          description: Сервис инициализируется
+
+components:
+  schemas:
+    CashbackPercentRequest:
+      type: object
+      required:
+        - client_id
+        - category_id
+        - budget
+      properties:
+        client_id:
+          type: string
+          description: ID клиента
+          example: "92174"
+        category_id:
+          type: string
+          description: Название категории (одна из 21 поддерживаемой)
+          example: "Супермаркеты"
+        budget:
+          type: number
+          description: Бюджет на клиента на месяц (руб), больше 0
+          example: 5000
+          minimum: 0.01
+
+    CashbackPercentResponse:
+      type: object
+      properties:
+        client_id:
+          type: string
+          example: "92174"
+        category_id:
+          type: string
+          example: "Супермаркеты"
+        percent:
+          type: number
+          description: Рекомендуемый процент кэшбэка (всегда от 1 до 8)
+          example: 5.3
+          minimum: 1.0
+          maximum: 8.0
+        fallback:
+          type: boolean
+          description: true если модель недоступна и применён запасной режим
+          example: false
+        reason:
+          type: string
+          nullable: true
+          description: Причина fallback (null если всё ок)
+          example: null
+
+    RecommendationsRequest:
+      type: object
+      required:
+        - user_id
+      properties:
+        user_id:
+          type: string
+          description: ID пользователя
+          example: "92174"
+        top_n:
+          type: integer
+          description: Сколько категорий вернуть (1–21)
+          default: 3
+          minimum: 1
+          maximum: 21
+
+    RecommendationsResponse:
+      type: object
+      properties:
+        user_id:
+          type: string
+          example: "92174"
+        categories:
+          type: array
+          items:
+            type: string
+          description: Топ категорий от лучшей к худшей
+          example:
+            - "Супермаркеты"
+            - "Аптеки"
+            - "Такси"
+        scores:
+          type: array
+          items:
+            type: number
+          description: Скор каждой категории (0–1)
+          example:
+            - 0.82
+            - 0.71
+            - 0.65
+
+    HealthResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          example: "ok"
+        model_loaded:
+          type: boolean
+        fallback_mode:
+          type: boolean
+        version:
+          type: string
+        uptime_seconds:
+          type: number
+
+    ErrorResponse:
+      type: object
+      properties:
+        detail:
+          type: string
+          description: Описание ошибки

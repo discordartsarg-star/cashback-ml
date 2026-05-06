@@ -1,0 +1,27 @@
+services:
+  cashback-ml:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "3002:3002"
+    environment:
+      APP_HOST: 0.0.0.0
+      APP_PORT: 3002
+    volumes:
+      # Артефакты модели — не пересобирать образ после переобучения
+      - ./ml/artifacts:/app/ml/artifacts
+      # Датасеты лежат на сервере, не в образе
+      - ./data:/app/data
+    restart: unless-stopped
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://localhost:3002/health')",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3

@@ -1,0 +1,31 @@
+[MAIN]
+# Путь к модулям проекта
+init-hook='import sys; sys.path.append("./")'
+
+[MESSAGES CONTROL]
+#ненужные предупреждения
+disable=C0111,R0903,W0703,C0103
+# C0111 - missing-docstring
+# R0903 - too-few-public-methods
+# W0703 - broad-except
+# C0103 - invalid-name (чтобы не ругался на имена переменных)
+
+[FORMAT]
+# Максимальная длина строки
+max-line-length=100
+# Отступы - 4 пробела
+indent-string='    '
+
+[REPORTS]
+# Не показывать отчет, только ошибки
+reports=no
+# Вывод в консоль
+output-format=colorized
+
+[BASIC]
+# Разрешенные имена переменных (регулярка)
+variable-rgx=[a-z_][a-z0-9_]{0,30}$
+# Разрешенные имена функций
+function-rgx=[a-z_][a-z0-9_]{0,30}$
+# Разрешенные имена классов
+class-rgx=[A-Z_][a-zA-Z0-9]+$
